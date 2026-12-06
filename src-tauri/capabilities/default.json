@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Portapapeles de la terminal de Nexo PC",
+  "windows": ["main"],
+  "permissions": ["clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text"]
+}

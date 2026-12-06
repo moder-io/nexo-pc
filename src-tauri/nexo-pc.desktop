@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Nexo PC
+Comment=Gestiona conexiones SSH y Pi-hole en la red local
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=Network;
+Keywords=SSH;Pi-hole;DNS;Terminal;
+StartupNotify=true

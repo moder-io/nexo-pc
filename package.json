@@ -1,0 +1,28 @@
+{
+  "name": "nexo-pc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5",
+    "@fontsource-variable/dm-sans": "^5",
+    "@tauri-apps/api": "^2",
+    "@xterm/addon-fit": "^0.11",
+    "@xterm/xterm": "^6",
+    "lucide-react": "^0.577",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "~5.9",
+    "vite": "^7"
+  }
+}
