@@ -1,6 +1,8 @@
 mod pihole;
 mod profiles;
+mod samba;
 mod ssh;
+mod wireguard;
 
 use pihole::{Activity, ActivityRow, PiHole, RuleType, Snapshot};
 use profiles::{Connection, Profile, ProfileInput, Result, Store, write_json};
@@ -67,7 +69,10 @@ async fn profiles_export(app: tauri::AppHandle, store: State<'_, Profiles>) -> R
 }
 
 fn read_pihole(store: &Store, id: Uuid) -> Result<PiHole> {
-    let (origin, password) = store.pihole(id)?;
+    let (connection, password) = store.credentials(id)?;
+    let Connection::Pihole { origin } = connection else {
+        return Err("El perfil no es de Pi-hole.".into());
+    };
     PiHole::connect(origin, password.as_ref().map(|value| value.as_str()))
 }
 
@@ -98,6 +103,8 @@ async fn profile_check(app: tauri::AppHandle, store: State<'_, Profiles>, id: Uu
                 let _gate = state.0.lock().map_err(|_| "Pi-hole está ocupado.")?;
                 check_pihole(&store, id, revision).map(|_| ())
             }
+            Connection::Samba { .. } => check_samba(&store, id, revision, &[]).map(|_| ()),
+            Connection::Wireguard { .. } => check_wireguard(&store, id, revision).map(|_| ()),
         }
     })
     .await
@@ -207,6 +214,143 @@ async fn pihole_domain(
     .await
 }
 
+fn check_samba(
+    store: &Store,
+    id: Uuid,
+    revision: Uuid,
+    path: &[String],
+) -> Result<Vec<samba::Entry>> {
+    let outcome = samba::list(store, id, path);
+    if path.is_empty() {
+        store.record(id, revision, &outcome, "Samba abrió el recurso compartido")?;
+    }
+    outcome
+}
+
+#[tauri::command]
+async fn samba_list(
+    store: State<'_, Profiles>,
+    id: Uuid,
+    path: Vec<String>,
+) -> Result<Vec<samba::Entry>> {
+    let store = Arc::clone(&store);
+    blocking(move || {
+        let (_, revision) = store.get(id)?;
+        check_samba(&store, id, revision, &path)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn samba_mkdir(
+    store: State<'_, Profiles>,
+    id: Uuid,
+    mut path: Vec<String>,
+    name: String,
+) -> Result<()> {
+    let store = Arc::clone(&store);
+    path.push(name);
+    blocking(move || samba::mkdir(&store, id, &path)).await
+}
+
+#[tauri::command]
+async fn samba_upload(
+    app: tauri::AppHandle,
+    store: State<'_, Profiles>,
+    id: Uuid,
+    path: Vec<String>,
+    progress: Channel<u64>,
+) -> Result<bool> {
+    let store = Arc::clone(&store);
+    blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .set_title("Seleccionar archivo para Samba")
+            .blocking_pick_file()
+        else {
+            return Ok(false);
+        };
+        let local = file
+            .into_path()
+            .map_err(|_| "Elige un archivo local para subir.")?;
+        samba::upload(&store, id, path, &local, &|bytes| {
+            let _ = progress.send(bytes);
+        })?;
+        Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn samba_download(
+    app: tauri::AppHandle,
+    store: State<'_, Profiles>,
+    id: Uuid,
+    path: Vec<String>,
+    progress: Channel<u64>,
+) -> Result<bool> {
+    let store = Arc::clone(&store);
+    blocking(move || {
+        let name = path
+            .last()
+            .filter(|name| profiles::valid_smb_name(name))
+            .ok_or("Selecciona un archivo Samba válido.")?;
+        let Some(file) = app
+            .dialog()
+            .file()
+            .set_title("Guardar archivo de Samba")
+            .set_file_name(name)
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let local = file.into_path().map_err(|_| "Elige una ubicación local.")?;
+        samba::download(&store, id, &path, &local, &|bytes| {
+            let _ = progress.send(bytes);
+        })?;
+        Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn samba_link(store: State<'_, Profiles>, id: Uuid, path: Vec<String>) -> Result<String> {
+    let store = Arc::clone(&store);
+    blocking(move || {
+        let (profile, _) = store.get(id)?;
+        samba::link(&profile.connection, &path)
+    })
+    .await
+}
+
+fn check_wireguard(store: &Store, id: Uuid, revision: Uuid) -> Result<wireguard::Snapshot> {
+    let outcome = wireguard::snapshot(store, id);
+    store.record(id, revision, &outcome, "WireGuard respondió correctamente")?;
+    outcome
+}
+
+#[tauri::command]
+async fn wireguard_snapshot(store: State<'_, Profiles>, id: Uuid) -> Result<wireguard::Snapshot> {
+    let store = Arc::clone(&store);
+    blocking(move || {
+        let (_, revision) = store.get(id)?;
+        check_wireguard(&store, id, revision)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn wireguard_pause(
+    store: State<'_, Profiles>,
+    id: Uuid,
+    key: String,
+    paused: bool,
+) -> Result<()> {
+    let store = Arc::clone(&store);
+    blocking(move || wireguard::set_paused(&store, id, &key, paused)).await
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -240,7 +384,14 @@ fn main() {
             pihole_snapshot,
             pihole_activity,
             pihole_blocking,
-            pihole_domain
+            pihole_domain,
+            samba_list,
+            samba_mkdir,
+            samba_upload,
+            samba_download,
+            samba_link,
+            wireguard_snapshot,
+            wireguard_pause,
         ])
         .build(tauri::generate_context!())
         .expect("No se pudo iniciar Nexo PC")

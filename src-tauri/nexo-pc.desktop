@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Nexo PC
-Comment=Gestiona conexiones SSH y Pi-hole en la red local
+Comment=Gestiona conexiones SSH, Pi-hole, Samba y WireGuard
 Exec={{exec}}
 Icon={{icon}}
 Terminal=false
 Categories=Network;
-Keywords=SSH;Pi-hole;DNS;Terminal;
+Keywords=SSH;Pi-hole;DNS;Terminal;Samba;SMB;WireGuard;VPN;
 StartupNotify=true

@@ -1,11 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDownToLine, ArrowRight, CircleCheck, CircleX, Clock3, House, Pencil, Plus, Radio, Shield, TerminalSquare, Trash2, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, CircleCheck, CircleX, Clock3, Folder, House, Network, Pencil, Plus, Radio, Shield, TerminalSquare, Trash2, X } from 'lucide-react';
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/dm-sans';
 import { address, api, date, errorText, serviceNames, type Profile, type ProfileInput, type Service } from './api';
 import { ConfirmDialog, ProfileDialog } from './dialogs';
 import { PiHolePanel } from './pihole';
+import { SambaPanel } from './samba';
+import { WireGuardPanel } from './wireguard';
 import type { TerminalStatus } from './terminal';
 import logo from './nexo.png';
 import './style.css';
@@ -13,6 +15,7 @@ import './style.css';
 const TerminalPane = lazy(() => import('./terminal').then(module => ({ default: module.TerminalPane })));
 
 type Page = 'home' | Service;
+type RemoteService = Exclude<Service, 'ssh'>;
 type Tab = { id: number; profile: Profile; status: TerminalStatus };
 type Dialog = { type: 'edit'; service: Service; profile?: Profile } | { type: 'delete'; profile: Profile };
 
@@ -20,14 +23,24 @@ const pages = [
   { id: 'home', title: 'Inicio', icon: House },
   { id: 'ssh', title: 'SSH', icon: TerminalSquare },
   { id: 'pihole', title: 'Pi-hole', icon: Shield },
+  { id: 'samba', title: 'Samba', icon: Folder },
+  { id: 'wireguard', title: 'WireGuard', icon: Network },
 ] as const;
+
+const panels = { pihole: PiHolePanel, samba: SambaPanel, wireguard: WireGuardPanel };
+const remotePages = {
+  pihole: { icon: Shield, empty: 'No hay instancias de Pi-hole', detail: 'Añade una instancia de Pi-hole v6 para consultar el filtrado DNS.' },
+  samba: { icon: Folder, empty: 'No hay recursos Samba', detail: 'Añade un recurso compartido para explorar y transferir archivos.' },
+  wireguard: { icon: Network, empty: 'No hay servicios WireGuard', detail: 'Añade el servicio de una Raspberry Pi para consultar y gestionar los clientes del túnel.' },
+};
+const serviceIcons = { ssh: TerminalSquare, pihole: Shield, samba: Folder, wireguard: Network };
 
 function App() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [page, setPage] = useState<Page>('home');
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTab, setActiveTab] = useState<number>();
-  const [selectedPiHole, setSelectedPiHole] = useState<string>();
+  const [selectedRemote, setSelectedRemote] = useState<Partial<Record<RemoteService, string>>>({});
   const [sshChoice, setSshChoice] = useState('');
   const [dialog, setDialog] = useState<Dialog>();
   const [checking, setChecking] = useState<string[]>([]);
@@ -38,8 +51,6 @@ function App() {
   const nextTab = useRef(0);
   const listRequest = useRef(0);
   const sshProfiles = profiles.filter(profile => profile.connection.type === 'ssh');
-  const piHoleProfiles = profiles.filter(profile => profile.connection.type === 'pihole');
-  const piHole = piHoleProfiles.find(profile => profile.id === selectedPiHole) ?? piHoleProfiles[0];
   const sshProfile = sshProfiles.find(profile => profile.id === sshChoice) ?? sshProfiles[0];
 
   const reload = useCallback(async () => {
@@ -60,23 +71,25 @@ function App() {
   }, []);
 
   useEffect(() => { void reload(); }, [reload]);
-  const onPiHoleCheck = useCallback(() => { void reload(); }, [reload]);
+  const onRemoteCheck = useCallback(() => { void reload(); }, [reload]);
 
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (!ready || storageError || dialog || event.defaultPrevented || !event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || event.key.toLowerCase() !== 'n') return;
       if (event.target instanceof HTMLElement && event.target.closest('.terminal-host')) return;
       event.preventDefault();
-      setDialog({ type: 'edit', service: page === 'pihole' ? 'pihole' : 'ssh' });
+      setDialog({ type: 'edit', service: page === 'home' ? 'ssh' : page });
     }
     window.addEventListener('keydown', keyboard);
     return () => window.removeEventListener('keydown', keyboard);
   }, [page, dialog, ready, storageError]);
 
   function open(profile: Profile) {
-    if (profile.connection.type === 'pihole') {
-      setSelectedPiHole(profile.id);
-      setPage('pihole');
+    setNotice(undefined);
+    const type = profile.connection.type;
+    if (type !== 'ssh') {
+      setSelectedRemote(current => ({ ...current, [type]: profile.id }));
+      setPage(type);
       return;
     }
     const id = ++nextTab.current;
@@ -113,8 +126,8 @@ function App() {
   async function save(input: ProfileInput) {
     const saved = await api.save(input);
     setDialog(undefined);
-    if (page === 'pihole') setSelectedPiHole(saved.id);
-    if (page === 'ssh') setSshChoice(saved.id);
+    if (saved.connection.type === 'ssh') setSshChoice(saved.id);
+    else setSelectedRemote(current => ({ ...current, [saved.connection.type]: saved.id }));
     setNotice({ text: 'Perfil guardado.' });
     await reload();
   }
@@ -159,14 +172,14 @@ function App() {
 
       {page === 'home' && ready && <>
         <div className="page-heading home-heading">
-          <div><h1>Conexiones</h1><p className="muted">Gestiona tus servidores SSH y el filtrado DNS de tu red.</p></div>
+          <div><h1>Conexiones</h1><p className="muted">Gestiona tus servidores, archivos compartidos y servicios de red.</p></div>
           <div className="inline-actions wrap">
             {profiles.length > 0 && <button className="button" disabled={exporting} onClick={() => void exportProfiles()}><ArrowDownToLine size={17} /> Exportar</button>}
             <button className="button primary" disabled={!!storageError} onClick={() => newProfile('ssh')} aria-keyshortcuts="Control+n"><Plus size={19} /> Nuevo perfil</button>
           </div>
         </div>
         {!storageError && (profiles.length === 0 ?
-          <Empty icon={Radio} title="Todavía no hay perfiles" detail="Crea un perfil para abrir un servidor SSH o conectar una instancia de Pi-hole." /> :
+          <Empty icon={Radio} title="Todavía no hay perfiles" detail="Crea un perfil para conectar un servidor o un servicio de tu red." /> :
           <section aria-label="Perfiles guardados" className="connections">
             {profiles.map(profile =>
               <ConnectionCard key={profile.id} profile={profile} checking={checking.includes(profile.id)}
@@ -209,17 +222,10 @@ function App() {
         </div>}
       </section>}
 
-      {page === 'pihole' && ready && !storageError && (piHole ? <>
-        {piHoleProfiles.length > 1 && <div className="profile-picker"><label>Instancia
-          <select value={piHole.id} onChange={event => setSelectedPiHole(event.target.value)}>
-            {piHoleProfiles.map(profile => <option value={profile.id} key={profile.id}>{profile.name}</option>)}
-          </select>
-        </label></div>}
-        <PiHolePanel key={piHole.id} profile={piHole} onCheck={onPiHoleCheck} />
-      </> : <>
-        <div className="page-heading"><div><h1>Pi-hole</h1></div></div>
-        <Empty icon={Shield} title="No hay instancias de Pi-hole" detail="Crea un perfil de Pi-hole v6 para consultar el filtrado DNS." action={() => newProfile('pihole')} />
-      </>)}
+      {page !== 'home' && page !== 'ssh' && ready && !storageError &&
+        <RemotePage service={page} profiles={profiles.filter(profile => profile.connection.type === page)}
+          selected={selectedRemote[page]} select={id => setSelectedRemote(current => ({ ...current, [page]: id }))}
+          createProfile={() => newProfile(page)} onCheck={onRemoteCheck} />}
     </main>
     {dialog?.type === 'edit' && <ProfileDialog profile={dialog.profile} initialType={dialog.service} onSave={save} onCancel={() => setDialog(undefined)} />}
     {dialog?.type === 'delete' && <ConfirmDialog title="Eliminar perfil" detail={'Se eliminará el perfil «' + dialog.profile.name + '» del equipo.'}
@@ -232,11 +238,34 @@ function App() {
   </div>;
 }
 
+function RemotePage({ service, profiles, selected, select, createProfile, onCheck }: {
+  service: RemoteService; profiles: Profile[]; selected?: string; select: (id: string) => void;
+  createProfile: () => void; onCheck: () => void;
+}) {
+  const profile = profiles.find(current => current.id === selected) ?? profiles[0];
+  const Panel = panels[service];
+  const info = remotePages[service];
+  if (!profile) {
+    return <>
+      <div className="page-heading"><div><h1>{serviceNames[service]}</h1></div></div>
+      <Empty icon={info.icon} title={info.empty} detail={info.detail} action={createProfile} />
+    </>;
+  }
+  return <>
+    {profiles.length > 1 && <div className="profile-picker"><label>Perfil de {serviceNames[service]}
+      <select value={profile.id} onChange={event => select(event.target.value)}>
+        {profiles.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+      </select>
+    </label></div>}
+    <Panel key={profile.id} profile={profile} onCheck={onCheck} />
+  </>;
+}
+
 function ConnectionCard({ profile, checking, onOpen, onCheck, onEdit, onDelete }: {
   profile: Profile; checking: boolean; onOpen: () => void; onCheck: () => void; onEdit: () => void; onDelete: () => void;
 }) {
   const { check, connection } = profile;
-  const Icon = connection.type === 'ssh' ? TerminalSquare : Shield;
+  const Icon = serviceIcons[connection.type];
   const StatusIcon = check ? (check.ok ? CircleCheck : CircleX) : Clock3;
   const service = serviceNames[connection.type];
   return <article className="panel connection-card">
@@ -259,7 +288,7 @@ function ConnectionCard({ profile, checking, onOpen, onCheck, onEdit, onDelete }
     </div>
     <div className="card-actions">
       <button className="button" disabled={checking} onClick={onCheck}
-        title={connection.type === 'ssh' ? 'Comprueba con claves o ssh-agent, sin pedir contraseña' : 'Comprueba que Pi-hole responde'}>{checking ? 'Comprobando…' : 'Comprobar'}</button>
+        title={connection.type === 'ssh' ? 'Comprueba con claves o ssh-agent, sin pedir contraseña' : 'Comprueba la conexión al servicio'}>{checking ? 'Comprobando…' : 'Comprobar'}</button>
       <button className="button open-button" onClick={onOpen}>Abrir {service} <ArrowRight size={17} /></button>
     </div>
   </article>;

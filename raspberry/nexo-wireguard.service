@@ -1,0 +1,21 @@
+[Unit]
+Description=Nexo WireGuard API
+After=network.target
+
+[Service]
+Type=simple
+User=nexo-wireguard
+Group=nexo-wireguard
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=nexo-wireguard
+UMask=0077
+ExecStart=/usr/bin/python3 /usr/local/lib/nexo/nexo-wireguard.py --interface wg0 --token-file /etc/nexo-wireguard/token
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

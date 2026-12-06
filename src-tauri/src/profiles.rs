@@ -25,6 +25,16 @@ pub enum Connection {
     Pihole {
         origin: String,
     },
+    Wireguard {
+        origin: String,
+    },
+    Samba {
+        host: String,
+        port: u16,
+        share: String,
+        user: String,
+        domain: String,
+    },
 }
 
 impl Connection {
@@ -50,31 +60,97 @@ impl Connection {
                 }
                 Ok(Self::Ssh { host, user, port })
             }
-            Self::Pihole { origin } => {
-                let message = "Introduce el origen de Pi-hole, por ejemplo https://pi.hole, sin rutas ni credenciales.";
-                let raw = origin.trim();
-                let url = Url::parse(raw).map_err(|_| message)?;
-                if !(raw.starts_with("https://") || raw.starts_with("http://"))
-                    || url.host().is_none()
-                    || url.path() != "/"
-                    || !url.username().is_empty()
-                    || url.password().is_some()
-                    || url.query().is_some()
-                    || url.fragment().is_some()
-                    || raw.split_once("://").is_none_or(|(_, rest)| {
-                        rest.strip_suffix('/')
-                            .unwrap_or(rest)
-                            .contains(['/', '\\', '@'])
-                    })
-                {
-                    return Err(message.into());
+            Self::Pihole { origin } => Ok(Self::Pihole {
+                origin: validate_origin(&origin, false)?,
+            }),
+            Self::Wireguard { origin } => Ok(Self::Wireguard {
+                origin: validate_origin(&origin, true)?,
+            }),
+            Self::Samba {
+                host,
+                port,
+                share,
+                user,
+                domain,
+            } => {
+                let host = host.trim().to_owned();
+                let share = share.trim().to_owned();
+                let user = user.trim().to_owned();
+                let domain = domain.trim().to_owned();
+                if !valid_ssh_host(&host) || host.contains('%') || port == 0 {
+                    return Err("Introduce un servidor Samba y un puerto válidos.".into());
                 }
-                Ok(Self::Pihole {
-                    origin: url.origin().ascii_serialization(),
+                if !valid_smb_name(&share) {
+                    return Err("Introduce un nombre de recurso compartido válido.".into());
+                }
+                if user.is_empty()
+                    || user.len() > 120
+                    || domain.len() > 120
+                    || user.chars().chain(domain.chars()).any(char::is_control)
+                {
+                    return Err("Revisa el usuario y el dominio de Samba.".into());
+                }
+                Ok(Self::Samba {
+                    host,
+                    port,
+                    share,
+                    user,
+                    domain,
                 })
             }
         }
     }
+
+    fn credential_label(&self) -> Option<&'static str> {
+        match self {
+            Self::Pihole { .. } => Some("--label=Nexo PC (Pi-hole)"),
+            Self::Samba { .. } => Some("--label=Nexo PC (Samba)"),
+            Self::Wireguard { .. } => Some("--label=Nexo PC (WireGuard)"),
+            Self::Ssh { .. } => None,
+        }
+    }
+}
+
+fn validate_origin(origin: &str, https_only: bool) -> Result<String> {
+    let message = if https_only {
+        "Introduce la URL HTTPS del servicio WireGuard, sin rutas ni credenciales."
+    } else {
+        "Introduce el origen de Pi-hole, por ejemplo https://pi.hole, sin rutas ni credenciales."
+    };
+    let raw = origin.trim();
+    let url = Url::parse(raw).map_err(|_| message)?;
+    if !(raw.starts_with("https://") || (!https_only && raw.starts_with("http://")))
+        || url.host().is_none()
+        || url.port() == Some(0)
+        || url.path() != "/"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || raw.split_once("://").is_none_or(|(_, rest)| {
+            rest.strip_suffix('/')
+                .unwrap_or(rest)
+                .contains(['/', '\\', '@'])
+        })
+    {
+        return Err(message.into());
+    }
+    Ok(url.origin().ascii_serialization())
+}
+
+pub fn valid_token(token: &str) -> bool {
+    (32..=128).contains(&token.len())
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+pub fn valid_smb_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 255
+        && !matches!(name, "." | "..")
+        && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        && !name.chars().any(char::is_control)
 }
 
 fn ssh_name_byte(byte: u8) -> bool {
@@ -198,18 +274,15 @@ impl Store {
         Ok((row.profile.clone(), row.revision))
     }
 
-    pub fn pihole(&self, id: Uuid) -> Result<(String, Option<Zeroizing<String>>)> {
+    pub fn credentials(&self, id: Uuid) -> Result<(Connection, Option<Zeroizing<String>>)> {
         let data = self.lock()?;
         let row = data
             .profiles
             .iter()
             .find(|row| row.profile.id == id)
             .ok_or("El perfil ya no existe.")?;
-        let Connection::Pihole { origin } = &row.profile.connection else {
-            return Err("El perfil no es de Pi-hole.".into());
-        };
         Ok((
-            origin.clone(),
+            row.profile.connection.clone(),
             row.credential.map(lookup_secret).transpose()?,
         ))
     }
@@ -267,23 +340,39 @@ impl Store {
         let same_target = old
             .as_ref()
             .is_some_and(|row| row.profile.connection == connection);
-        let key = match (input.password, &connection) {
-            (PasswordChange::Set(value), Connection::Pihole { .. }) => {
-                let value = Zeroizing::new(value);
-                if value.is_empty() || value.len() > 4096 || value.contains(['\n', '\r', '\0']) {
-                    return Err("Introduce una contraseña de Pi-hole válida.".into());
+        let label = connection.credential_label();
+        let key = match (input.password, label) {
+            (PasswordChange::Set(value), Some(label)) => {
+                let value = Zeroizing::new(if matches!(connection, Connection::Wireguard { .. }) {
+                    value.trim().to_owned()
+                } else {
+                    value
+                });
+                let max = if matches!(connection, Connection::Samba { .. }) {
+                    255
+                } else {
+                    4096
+                };
+                if value.is_empty() || value.len() > max || value.contains(['\n', '\r', '\0']) {
+                    return Err("Introduce una credencial válida para el servicio.".into());
+                }
+                if matches!(connection, Connection::Wireguard { .. }) && !valid_token(&value) {
+                    return Err("Introduce un token de WireGuard de 32 a 128 caracteres.".into());
                 }
                 let key = Uuid::new_v4();
                 // Track the new credential before writing it, so an interrupted save can be cleaned up.
                 let mut staged = current.clone();
                 staged.pending_removal.push(key);
                 self.commit(&mut current, staged)?;
-                store_secret(key, &value)?;
+                store_secret(key, label, &value)?;
                 Some(key)
             }
-            (PasswordChange::Keep, Connection::Pihole { .. }) if same_target => old_key,
+            (PasswordChange::Keep, Some(_)) if same_target => old_key,
             _ => None,
         };
+        if key.is_none() && matches!(connection, Connection::Wireguard { .. }) {
+            return Err("Indica el token del servicio WireGuard.".into());
+        }
         let same_check = same_target && key == old_key;
         let profile = Profile {
             id: input.id.unwrap_or_else(Uuid::new_v4),
@@ -364,9 +453,6 @@ const SECRET_ERROR: &str =
 fn secret_command(action: &str, key: Uuid) -> Command {
     let mut command = Command::new("/usr/bin/secret-tool");
     command.arg(action);
-    if action == "store" {
-        command.arg("--label=Nexo PC (Pi-hole)");
-    }
     command
         .args([
             "application",
@@ -380,8 +466,9 @@ fn secret_command(action: &str, key: Uuid) -> Command {
     command
 }
 
-fn store_secret(key: Uuid, password: &str) -> Result<()> {
+fn store_secret(key: Uuid, label: &str, password: &str) -> Result<()> {
     let mut child = secret_command("store", key)
+        .arg(label)
         .stdin(Stdio::piped())
         .spawn()
         .map_err(|_| SECRET_ERROR)?;
@@ -506,7 +593,12 @@ mod tests {
         let row_key = store.lock().unwrap().profiles[0].credential.unwrap();
         let reopened = Store::open(path.clone());
         assert_eq!(
-            reopened.pihole(profile.id).unwrap().1.unwrap().as_str(),
+            reopened
+                .credentials(profile.id)
+                .unwrap()
+                .1
+                .unwrap()
+                .as_str(),
             credential
         );
         assert!(!fs::read_to_string(path).unwrap().contains(credential));
