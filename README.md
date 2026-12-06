@@ -2,12 +2,14 @@
 
 Aplicación de escritorio para Fedora y conexiones de red local. Gestiona perfiles SSH, Pi-hole v6, Samba y WireGuard desde una interfaz en español con Tauri, Rust, React y TypeScript.
 
+[Descargar RPM](https://github.com/moder-io/nexo-pc/releases/latest) · [Nexo para Android](https://github.com/moder-io/nexo)
+
 ## Instalar y desinstalar
 
-Desde la raíz del repositorio, instala el RPM generado para x86-64:
+Descarga el RPM para Fedora x86-64 desde la [última versión](https://github.com/moder-io/nexo-pc/releases/latest). Ejecuta `dnf install` desde el directorio de descargas con el nombre del archivo que hayas descargado. Para la versión 0.2.0:
 
 ```sh
-sudo dnf install './src-tauri/target/release/bundle/rpm/Nexo PC-0.2.0-1.x86_64.rpm'
+sudo dnf install ./nexo-pc-0.2.0-1.x86_64.rpm
 ```
 
 Abre **Nexo PC** desde el menú de aplicaciones de Fedora con tu usuario de escritorio. También puedes ejecutar `nexo-pc` desde una terminal.
@@ -45,6 +47,20 @@ sudo systemctl enable --now nexo-wireguard.service
 
 La unidad usa `wg0` y escucha en `127.0.0.1:4877`. Si tu interfaz tiene otro nombre, ajusta `ExecStart` en la unidad y recarga systemd. Desde el proxy HTTPS de la Raspberry, dirige el origen de la API a `http://127.0.0.1:4877` con un certificado de confianza para Fedora. Introduce en Nexo PC ese origen y el token de `/etc/nexo-wireguard/token`.
 
+## Arquitectura
+
+```mermaid
+flowchart LR
+    U["Interfaz · React y TypeScript"] -->|"IPC de Tauri"| R["Aplicación nativa · Rust"]
+    R --> S["OpenSSH y PTY"]
+    R --> B["SMB · libsmbclient"]
+    R --> H["API de Pi-hole y servicio WireGuard"]
+    R --> K["Secret Service"]
+```
+
+- [`src/`](src/) contiene la interfaz React, la terminal xterm.js y el cliente de comandos Tauri.
+- [`src-tauri/`](src-tauri/) implementa el almacenamiento y las integraciones nativas. El adaptador de Samba se compila desde [`native/samba.c`](src-tauri/native/samba.c).
+- [`raspberry/`](raspberry/) incluye el servicio Python de WireGuard y su unidad systemd.
 
 ## Compilar
 
@@ -61,6 +77,8 @@ npm run tauri build -- --bundles rpm -- --locked
 El RPM se genera en `src-tauri/target/release/bundle/rpm/`. Revisa las [dependencias de Tauri para Linux](https://v2.tauri.app/start/prerequisites/#linux) para otros entornos de compilación.
 
 ## Comprobar el proyecto
+
+El flujo [CI](https://github.com/moder-io/nexo-pc/actions/workflows/ci.yml) ejecuta estas comprobaciones en Linux. El empaquetado RPM se realiza por separado en Fedora.
 
 ```sh
 npm run build
