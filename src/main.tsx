@@ -42,6 +42,8 @@ function App() {
   const [activeTab, setActiveTab] = useState<number>();
   const [selectedRemote, setSelectedRemote] = useState<Partial<Record<RemoteService, string>>>({});
   const [sshChoice, setSshChoice] = useState('');
+  const [query, setQuery] = useState('');
+  const [serviceFilter, setServiceFilter] = useState<Service | 'all'>('all');
   const [dialog, setDialog] = useState<Dialog>();
   const [checking, setChecking] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
@@ -52,6 +54,11 @@ function App() {
   const listRequest = useRef(0);
   const sshProfiles = profiles.filter(profile => profile.connection.type === 'ssh');
   const sshProfile = sshProfiles.find(profile => profile.id === sshChoice) ?? sshProfiles[0];
+  const needle = query.trim().toLocaleLowerCase('es');
+  const visibleProfiles = page === 'home' ? profiles.filter(profile =>
+    (serviceFilter === 'all' || profile.connection.type === serviceFilter) &&
+    [profile.name, address(profile.connection)].some(value => value.toLocaleLowerCase('es').includes(needle)),
+  ) : [];
 
   const reload = useCallback(async () => {
     const request = ++listRequest.current;
@@ -151,6 +158,13 @@ function App() {
 
   const newProfile = (type: Service) => setDialog({ type: 'edit', service: type });
   const active = tabs.find(tab => tab.id === activeTab);
+  const reconnectProfile = active?.status === 'closed' && profiles.find(profile => profile.id === active.profile.id);
+
+  function reconnect(profile: Profile) {
+    const id = ++nextTab.current;
+    setTabs(current => current.map(tab => tab.id === activeTab ? { id, profile, status: 'opening' } : tab));
+    setActiveTab(id);
+  }
 
   return <div className="app">
     <a className="skip" href="#contenido">Ir al contenido</a>
@@ -167,36 +181,53 @@ function App() {
     <main id="contenido" tabIndex={-1} className={page === 'ssh' ? 'main ssh-main' : 'main'}>
       <div className="breadcrumb">{pages.find(item => item.id === page)?.title}</div>
       {!ready && <p className="muted" role="status">Cargando perfiles…</p>}
-      {storageError && <p className="notice error" role="alert">{storageError}</p>}
+      {storageError && <div className="inline-actions wrap storage-error">
+        <p className="notice error" role="alert">{storageError}</p>
+        <button className="button" onClick={() => void reload()}>Reintentar carga</button>
+      </div>}
       {notice && <p className={'notice ' + (notice.error ? 'error' : '')} role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
 
       {page === 'home' && ready && <>
         <div className="page-heading home-heading">
           <div><h1>Conexiones</h1><p className="muted">Gestiona tus servidores, archivos compartidos y servicios de red.</p></div>
           <div className="inline-actions wrap">
-            {profiles.length > 0 && <button className="button" disabled={exporting} onClick={() => void exportProfiles()}><ArrowDownToLine size={17} /> Exportar</button>}
+            {profiles.length > 0 && <button className="button" disabled={exporting || !!storageError} onClick={() => void exportProfiles()}><ArrowDownToLine size={17} /> Exportar</button>}
             <button className="button primary" disabled={!!storageError} onClick={() => newProfile('ssh')} aria-keyshortcuts="Control+n"><Plus size={19} /> Nuevo perfil</button>
           </div>
         </div>
         {!storageError && (profiles.length === 0 ?
           <Empty icon={Radio} title="Todavía no hay perfiles" detail="Crea un perfil para conectar un servidor o un servicio de tu red." /> :
-          <section aria-label="Perfiles guardados" className="connections">
-            {profiles.map(profile =>
-              <ConnectionCard key={profile.id} profile={profile} checking={checking.includes(profile.id)}
-                onOpen={() => open(profile)} onCheck={() => void check(profile)}
-                onEdit={() => setDialog({ type: 'edit', service: profile.connection.type, profile })}
-                onDelete={() => setDialog({ type: 'delete', profile })} />)}
-          </section>)}
+          <>
+            <div className="inline-actions wrap connection-filters">
+              <label>Buscar perfiles
+                <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+              </label>
+              <label>Servicio
+                <select value={serviceFilter} onChange={event => setServiceFilter(event.target.value as Service | 'all')}>
+                  <option value="all">Todos</option>
+                  {pages.map(item => item.id !== 'home' && <option key={item.id} value={item.id}>{item.title}</option>)}
+                </select>
+              </label>
+            </div>
+            {visibleProfiles.length === 0 && <p className="muted" role="status">Ningún perfil coincide con la búsqueda y el filtro.</p>}
+            <section aria-label="Perfiles guardados" className="connections">
+              {visibleProfiles.map(profile =>
+                <ConnectionCard key={profile.id} profile={profile} checking={checking.includes(profile.id)}
+                  onOpen={() => open(profile)} onCheck={() => void check(profile)}
+                  onEdit={() => setDialog({ type: 'edit', service: profile.connection.type, profile })}
+                  onDelete={() => setDialog({ type: 'delete', profile })} />)}
+            </section>
+          </>)}
       </>}
 
-      {ready && !storageError && <section hidden={page !== 'ssh'} className="ssh-section" aria-label="Terminales SSH">
+      {ready && (!storageError || tabs.length > 0) && <section hidden={page !== 'ssh'} className="ssh-section" aria-label="Terminales SSH">
         <div className="page-heading">
           <div><h1>Terminal SSH</h1><p className="muted">Abre una sesión con un perfil guardado.</p></div>
           {sshProfile && <div className="inline-actions wrap">
-            <select aria-label="Perfil SSH" value={sshProfile.id} onChange={event => setSshChoice(event.target.value)}>
+            <select aria-label="Perfil SSH" disabled={!!storageError} value={sshProfile.id} onChange={event => setSshChoice(event.target.value)}>
               {sshProfiles.map(profile => <option value={profile.id} key={profile.id}>{profile.name}</option>)}
             </select>
-            <button className="button primary" onClick={() => open(sshProfile)}><Plus size={18} /> Nueva sesión</button>
+            <button className="button primary" disabled={!!storageError} onClick={() => open(sshProfile)}><Plus size={18} /> Nueva sesión</button>
           </div>}
         </div>
         {tabs.length === 0 && (sshProfiles.length === 0 ?
@@ -218,7 +249,8 @@ function App() {
           </Suspense>
           <div className="terminal-footer"><span role="status">
             {active?.status === 'closed' ? 'Sesión cerrada' : active?.status === 'opening' ? 'Abriendo OpenSSH…' : active && address(active.profile.connection)}
-          </span><span><kbd>Ctrl</kbd> + <kbd>Mayús</kbd> + <kbd>C</kbd> / <kbd>V</kbd> · Copiar / pegar</span></div>
+          </span>{reconnectProfile && <button className="button" disabled={!!storageError} onClick={() => reconnect(reconnectProfile)}>Reconectar</button>}
+            <span><kbd>Ctrl</kbd> + <kbd>Mayús</kbd> + <kbd>C</kbd> / <kbd>V</kbd> · Copiar / pegar</span></div>
         </div>}
       </section>}
 

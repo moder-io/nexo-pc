@@ -4,10 +4,14 @@ import { ChevronRight, Download, File, Folder, FolderPlus, Link, RefreshCw, Uplo
 import { address, api, date, errorText, formatBytes, type Profile, type SmbEntry } from './api';
 import { Modal } from './dialogs';
 
+const fileNameOrder = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+type SortOrder = 'name' | 'modified' | 'size';
+
 export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: () => void }) {
   const id = profile.id;
   const [location, setLocation] = useState<{ path: string[]; entries: SmbEntry[] }>();
   const [filter, setFilter] = useState('');
+  const [sort, setSort] = useState<SortOrder>('name');
   const [folderDialog, setFolderDialog] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -43,7 +47,16 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
 
   useEffect(() => { void run(() => read([])); }, [read, run]);
   const path = location?.path ?? [];
-  const visible = location?.entries.filter(entry => entry.name.toLocaleLowerCase('es').includes(filter.trim().toLocaleLowerCase('es'))) ?? [];
+  const needle = filter.trim().toLocaleLowerCase('es');
+  const visible = location?.entries
+    .filter(entry => entry.name.toLocaleLowerCase('es').includes(needle))
+    .sort((left, right) => {
+      if (left.directory !== right.directory) return left.directory ? -1 : 1;
+      const byName = fileNameOrder.compare(left.name, right.name);
+      if (sort === 'modified') return right.modified - left.modified || byName;
+      if (sort === 'size' && !left.directory) return right.size - left.size || byName;
+      return byName;
+    }) ?? [];
 
   function browse(target: string[]) {
     void run(async () => { await read(target); setFilter(''); });
@@ -97,9 +110,18 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
           <button className="icon-button" disabled={busy} onClick={() => copy(path)} aria-label="Copiar enlace de la carpeta" title="Copiar enlace de la carpeta"><Link size={17} /></button>
         </div>
       </div>
-      <label className="list-filter">Buscar en esta carpeta
-        <input type="search" value={filter} onChange={event => setFilter(event.target.value)} />
-      </label>
+      <div className="inline-actions wrap connection-filters">
+        <label>Buscar en esta carpeta
+          <input type="search" value={filter} onChange={event => setFilter(event.target.value)} />
+        </label>
+        <label>Ordenar por
+          <select value={sort} onChange={event => setSort(event.target.value as SortOrder)}>
+            <option value="name">Nombre</option>
+            <option value="modified">Más recientes</option>
+            <option value="size">Mayor tamaño</option>
+          </select>
+        </label>
+      </div>
       {visible.length ? <div className="table-scroll"><table className="smb-table">
         <thead><tr><th scope="col">Nombre</th><th scope="col">Tamaño</th><th scope="col">Modificado</th><th scope="col">Acciones</th></tr></thead>
         <tbody>{visible.map(entry => <tr key={entry.name}>

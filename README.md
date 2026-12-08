@@ -6,10 +6,10 @@ Aplicación de escritorio para Fedora y conexiones de red local. Gestiona perfil
 
 ## Instalar y desinstalar
 
-Descarga el RPM para Fedora x86-64 desde la [última versión](https://github.com/moder-io/nexo-pc/releases/latest). Ejecuta `dnf install` desde el directorio de descargas con el nombre del archivo que hayas descargado. Para la versión 0.2.0:
+Descarga el RPM para Fedora x86-64 desde la [última versión](https://github.com/moder-io/nexo-pc/releases/latest). Ejecuta `dnf install` desde el directorio de descargas con el nombre del archivo que hayas descargado. Para la versión 0.2.1:
 
 ```sh
-sudo dnf install ./nexo-pc-0.2.0-1.x86_64.rpm
+sudo dnf install ./nexo-pc-0.2.1-1.x86_64.rpm
 ```
 
 Abre **Nexo PC** desde el menú de aplicaciones de Fedora con tu usuario de escritorio. También puedes ejecutar `nexo-pc` desde una terminal.
@@ -22,11 +22,11 @@ DNF conserva los perfiles y el almacén de secretos de tu usuario. Si quieres re
 
 ## Usar Nexo PC
 
-- En **Inicio** puedes guardar, editar, eliminar, comprobar y abrir tus perfiles. Pulsa **Ctrl+N** para crear un perfil desde la interfaz. **Exportar** guarda un JSON con los perfiles y sus últimas comprobaciones, sin las contraseñas ni sus identificadores en el almacén.
+- En **Inicio** puedes guardar, editar, eliminar, comprobar y abrir tus perfiles. Busca por nombre o dirección y filtra por servicio. Pulsa **Ctrl+N** para crear un perfil desde la interfaz. **Exportar** guarda un JSON con los perfiles y sus últimas comprobaciones, sin las contraseñas ni sus identificadores en el almacén.
 - Para **SSH**, introduce un alias de `~/.ssh/config`, un nombre de servidor o una IP. Deja en blanco el usuario y el puerto para que OpenSSH resuelva sus valores habituales. OpenSSH usa `known_hosts`, las claves y el `ssh-agent` disponible en la sesión de escritorio. Si pide confirmar una clave por primera vez, compara su huella con la del servidor por un canal de confianza. **Comprobar** verifica identidad y autenticación mediante claves o agente, sin interacción. Usa **Abrir SSH** para autenticarte con contraseña, introducir una frase de paso o responder a las preguntas de OpenSSH.
-- En la terminal puedes mantener varias pestañas abiertas. **Ctrl+Mayús+C** copia la selección y **Ctrl+Mayús+V** pega en la sesión. Usa **Mayús+Tab** para sacar el foco de la terminal hacia los controles.
+- En la terminal puedes mantener varias pestañas abiertas. Si termina la sesión, pulsa **Reconectar** para iniciar otra con el mismo perfil en esa pestaña. **Ctrl+Mayús+C** copia la selección y **Ctrl+Mayús+V** pega en la sesión. Usa **Mayús+Tab** para sacar el foco de la terminal hacia los controles.
 - Para **Pi-hole**, introduce el origen del servidor, como `https://pi.hole`, y la contraseña de cuenta o de aplicación. Usa una contraseña de aplicación si tienes 2FA. HTTPS requiere un certificado de confianza para Fedora. Con HTTP, la contraseña viaja sin cifrar, así que úsalo en una red local de confianza. La pantalla muestra métricas y actividad DNS, permite pausar o reanudar el bloqueo de todos los clientes y añadir o eliminar reglas de dominio exacto. Los cambios requieren los permisos correspondientes en Pi-hole.
-- Para **Samba**, guarda el servidor, el nombre del recurso, el usuario y la contraseña. El dominio es opcional y el puerto predeterminado es 445. Puedes navegar por las carpetas, buscarlas, crear nuevas, subir archivos sin sobrescribir los existentes, descargar y copiar enlaces SMB sin credenciales. Quien reciba un enlace necesita acceso al recurso.
+- Para **Samba**, guarda el servidor, el nombre del recurso, el usuario y la contraseña. El dominio es opcional y el puerto predeterminado es 445. Puedes navegar por las carpetas, buscar en ellas, ordenar por nombre, fecha de modificación o tamaño, crear carpetas, subir archivos sin sobrescribir los existentes, descargar y copiar enlaces SMB sin credenciales. Quien reciba un enlace necesita acceso al recurso.
 - Para **WireGuard**, guarda la URL HTTPS y el token del servicio Nexo WireGuard de la Raspberry Pi. Puedes consultar el tráfico, buscar clientes, filtrar por estado y pausar o reanudar su tráfico. Si accedes a la Raspberry por el mismo túnel que quieres pausar, abre la aplicación desde la red local para conservar el acceso.
 - El archivo de perfiles se guarda en `${XDG_CONFIG_HOME:-$HOME/.config}/io.moder.nexopc/profiles.json`. Las contraseñas de Pi-hole y Samba y los tokens de WireGuard se guardan mediante Secret Service, por ejemplo, en KWallet o GNOME Keyring con ese servicio habilitado y desbloqueado.
 
@@ -68,7 +68,7 @@ Usa Rust estable, Node 22.12 o posterior y npm. Desde un checkout propio en Fedo
 
 ```sh
 sudo dnf install gcc gcc-c++ make pkgconf-pkg-config webkit2gtk4.1-devel \
-  openssl-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel libsmbclient-devel \
+  openssl-devel dbus-devel librsvg2-devel libappindicator-gtk3-devel libxdo-devel libsmbclient-devel \
   curl file rpm-build
 npm ci
 npm run tauri build -- --bundles rpm -- --locked

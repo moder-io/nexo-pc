@@ -49,7 +49,13 @@ export function PiHolePanel({ profile, onCheck }: { profile: Profile; onCheck: (
 
   async function refreshAfter(message: string) {
     setFeedback(message);
-    await refresh();
+    try {
+      await refresh();
+    } catch (problem) {
+      setSnapshot(undefined);
+      setRows(undefined);
+      throw problem;
+    }
   }
 
   function mutate(task: () => Promise<unknown>, message: string, done?: () => void) {

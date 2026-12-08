@@ -1,6 +1,6 @@
 [package]
 name = "nexo-pc"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Gestiona conexiones SSH y Pi-hole en tu red local"
 license = "MIT"
