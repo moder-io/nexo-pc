@@ -63,6 +63,7 @@ nav button[aria-current] { color: var(--accent); border-color: #3e4c32; backgrou
 .wrap { flex-wrap: wrap; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .85rem; }
 .connections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 305px), 1fr)); gap: .9rem; }
+.connection-filters .button[aria-pressed="true"], .card-tools .icon-button[aria-pressed="true"] { color: var(--accent); }
 .connection-filters { gap: .75rem; align-items: flex-end; margin-bottom: .9rem; }
 .connection-filters label:first-child { flex: 1 1 12rem; max-width: 25rem; }
 .connection-card { display: flex; flex-direction: column; min-width: 0; padding: 1.1rem; }

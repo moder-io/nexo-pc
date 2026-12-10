@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDownToLine, ArrowRight, CircleCheck, CircleX, Clock3, Folder, House, Network, Pencil, Plus, Radio, Shield, TerminalSquare, Trash2, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, CircleCheck, CircleX, Clock3, Folder, House, Network, Pencil, Plus, Radio, Shield, Star, TerminalSquare, Trash2, X } from 'lucide-react';
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/dm-sans';
 import { address, api, date, errorText, serviceNames, type Profile, type ProfileInput, type Service } from './api';
@@ -33,6 +33,18 @@ const remotePages = {
   samba: { icon: Folder, empty: 'No hay recursos Samba', detail: 'Añade un recurso compartido para explorar y transferir archivos.' },
   wireguard: { icon: Network, empty: 'No hay servicios WireGuard', detail: 'Añade el servicio de una Raspberry Pi para consultar y gestionar los clientes del túnel.' },
 };
+const favoritesKey = 'nexo-pc.favorite-profiles';
+const profileNameOrder = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+
+function loadFavorites(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(favoritesKey) ?? '[]');
+    return Array.isArray(saved) && saved.every(id => typeof id === 'string') ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
 const serviceIcons = { ssh: TerminalSquare, pihole: Shield, samba: Folder, wireguard: Network };
 
 function App() {
@@ -44,6 +56,8 @@ function App() {
   const [sshChoice, setSshChoice] = useState('');
   const [query, setQuery] = useState('');
   const [serviceFilter, setServiceFilter] = useState<Service | 'all'>('all');
+  const [favorites, setFavorites] = useState(loadFavorites);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [dialog, setDialog] = useState<Dialog>();
   const [checking, setChecking] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
@@ -56,9 +70,27 @@ function App() {
   const sshProfile = sshProfiles.find(profile => profile.id === sshChoice) ?? sshProfiles[0];
   const needle = query.trim().toLocaleLowerCase('es');
   const visibleProfiles = page === 'home' ? profiles.filter(profile =>
+    (!favoritesOnly || favorites.includes(profile.id)) &&
     (serviceFilter === 'all' || profile.connection.type === serviceFilter) &&
     [profile.name, address(profile.connection)].some(value => value.toLocaleLowerCase('es').includes(needle)),
+  ).sort((left, right) =>
+    Number(favorites.includes(right.id)) - Number(favorites.includes(left.id)) ||
+    profileNameOrder.compare(left.name, right.name),
   ) : [];
+
+  function saveFavorites(next: string[]) {
+    setFavorites(next);
+    try {
+      localStorage.setItem(favoritesKey, JSON.stringify(next));
+    } catch {
+      setNotice({ text: 'No se pudieron guardar los favoritos para la próxima sesión.', error: true });
+    }
+  }
+
+  function toggleFavorite(id: string) {
+    setNotice(undefined);
+    saveFavorites(favorites.includes(id) ? favorites.filter(item => item !== id) : [...favorites, id]);
+  }
 
   const reload = useCallback(async () => {
     const request = ++listRequest.current;
@@ -208,11 +240,15 @@ function App() {
                   {pages.map(item => item.id !== 'home' && <option key={item.id} value={item.id}>{item.title}</option>)}
                 </select>
               </label>
+              <button className="button" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(current => !current)}>
+                <Star size={16} aria-hidden="true" /> Solo favoritos
+              </button>
             </div>
             {visibleProfiles.length === 0 && <p className="muted" role="status">Ningún perfil coincide con la búsqueda y el filtro.</p>}
             <section aria-label="Perfiles guardados" className="connections">
               {visibleProfiles.map(profile =>
                 <ConnectionCard key={profile.id} profile={profile} checking={checking.includes(profile.id)}
+                  favorite={favorites.includes(profile.id)} onFavorite={() => toggleFavorite(profile.id)}
                   onOpen={() => open(profile)} onCheck={() => void check(profile)}
                   onEdit={() => setDialog({ type: 'edit', service: profile.connection.type, profile })}
                   onDelete={() => setDialog({ type: 'delete', profile })} />)}
@@ -265,6 +301,7 @@ function App() {
         await api.remove(dialog.profile.id);
         setDialog(undefined);
         setNotice({ text: 'Perfil eliminado.' });
+        if (favorites.includes(dialog.profile.id)) saveFavorites(favorites.filter(id => id !== dialog.profile.id));
         await reload();
       }} />}
   </div>;
@@ -293,8 +330,8 @@ function RemotePage({ service, profiles, selected, select, createProfile, onChec
   </>;
 }
 
-function ConnectionCard({ profile, checking, onOpen, onCheck, onEdit, onDelete }: {
-  profile: Profile; checking: boolean; onOpen: () => void; onCheck: () => void; onEdit: () => void; onDelete: () => void;
+function ConnectionCard({ profile, checking, favorite, onFavorite, onOpen, onCheck, onEdit, onDelete }: {
+  profile: Profile; checking: boolean; favorite: boolean; onFavorite: () => void; onOpen: () => void; onCheck: () => void; onEdit: () => void; onDelete: () => void;
 }) {
   const { check, connection } = profile;
   const Icon = serviceIcons[connection.type];
@@ -308,6 +345,10 @@ function ConnectionCard({ profile, checking, onOpen, onCheck, onEdit, onDelete }
         <h2>{profile.name}</h2>
       </div>
       <div className="card-tools">
+        <button className="icon-button" aria-pressed={favorite} title="Favorito"
+          aria-label={'Favorito: ' + profile.name} onClick={onFavorite}>
+          <Star size={17} fill={favorite ? 'currentColor' : 'none'} aria-hidden="true" />
+        </button>
         <button className="icon-button" disabled={checking} title="Editar perfil" aria-label={'Editar ' + profile.name} onClick={onEdit}><Pencil size={17} /></button>
         <button className="icon-button" disabled={checking} title="Eliminar perfil" aria-label={'Eliminar ' + profile.name} onClick={onDelete}><Trash2 size={17} /></button>
       </div>
