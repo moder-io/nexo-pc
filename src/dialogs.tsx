@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, Fragment, type FormEvent, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { errorText, type Profile, type ProfileInput, type Service, type Connection } from './api';
 
@@ -79,6 +79,7 @@ export function ProfileDialog({ profile, initialType, onSave, onCancel }: {
             <option value="samba">Samba</option><option value="wireguard">WireGuard</option>
           </select>
         </label>}
+        <Fragment key={type}>
         {type === 'ssh' ? <>
           <label>Servidor o alias de OpenSSH<input name="host" required maxLength={253} defaultValue={ssh?.host} placeholder="servidor.local" spellCheck={false} /></label>
           <div className="form-pair">
@@ -102,6 +103,7 @@ export function ProfileDialog({ profile, initialType, onSave, onCancel }: {
               placeholder={type === 'pihole' ? 'https://pi.hole' : 'https://raspberry.local'} spellCheck={false} />
           </label>
         </>}
+        </Fragment>
         {type !== 'ssh' && <>
           <label>{type === 'wireguard' ? 'Token del servicio' : 'Contraseña'}
             {type !== 'wireguard' && <small>Opcional</small>}
