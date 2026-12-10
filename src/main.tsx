@@ -14,6 +14,7 @@ import './style.css';
 
 const TerminalPane = lazy(() => import('./terminal').then(module => ({ default: module.TerminalPane })));
 
+type CheckFilter = 'all' | 'ok' | 'failed' | 'unchecked';
 type Page = 'home' | Service;
 type RemoteService = Exclude<Service, 'ssh'>;
 type Tab = { id: number; profile: Profile; status: TerminalStatus };
@@ -56,6 +57,7 @@ function App() {
   const [sshChoice, setSshChoice] = useState('');
   const [query, setQuery] = useState('');
   const [serviceFilter, setServiceFilter] = useState<Service | 'all'>('all');
+  const [checkFilter, setCheckFilter] = useState<CheckFilter>('all');
   const [favorites, setFavorites] = useState(loadFavorites);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [dialog, setDialog] = useState<Dialog>();
@@ -69,7 +71,9 @@ function App() {
   const sshProfiles = profiles.filter(profile => profile.connection.type === 'ssh');
   const sshProfile = sshProfiles.find(profile => profile.id === sshChoice) ?? sshProfiles[0];
   const needle = query.trim().toLocaleLowerCase('es');
+  const filtersActive = Boolean(needle || serviceFilter !== 'all' || checkFilter !== 'all' || favoritesOnly);
   const visibleProfiles = page === 'home' ? profiles.filter(profile =>
+    (checkFilter === 'all' || checkFilter === (profile.check ? profile.check.ok ? 'ok' : 'failed' : 'unchecked')) &&
     (!favoritesOnly || favorites.includes(profile.id)) &&
     (serviceFilter === 'all' || profile.connection.type === serviceFilter) &&
     [profile.name, address(profile.connection)].some(value => value.toLocaleLowerCase('es').includes(needle)),
@@ -77,6 +81,13 @@ function App() {
     Number(favorites.includes(right.id)) - Number(favorites.includes(left.id)) ||
     profileNameOrder.compare(left.name, right.name),
   ) : [];
+
+  function clearFilters() {
+    setQuery('');
+    setServiceFilter('all');
+    setCheckFilter('all');
+    setFavoritesOnly(false);
+  }
 
   function saveFavorites(next: string[]) {
     setFavorites(next);
@@ -240,11 +251,20 @@ function App() {
                   {pages.map(item => item.id !== 'home' && <option key={item.id} value={item.id}>{item.title}</option>)}
                 </select>
               </label>
+              <label>Última comprobación
+                <select value={checkFilter} onChange={event => setCheckFilter(event.target.value as CheckFilter)}>
+                  <option value="all">Todos los estados</option>
+                  <option value="ok">Correcta</option>
+                  <option value="failed">Con errores</option>
+                  <option value="unchecked">Sin comprobar</option>
+                </select>
+              </label>
               <button className="button" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(current => !current)}>
                 <Star size={16} aria-hidden="true" /> Solo favoritos
               </button>
+              {filtersActive && <button className="button" onClick={clearFilters}>Limpiar filtros</button>}
             </div>
-            {visibleProfiles.length === 0 && <p className="muted" role="status">Ningún perfil coincide con la búsqueda y el filtro.</p>}
+            {visibleProfiles.length === 0 && <p className="muted" role="status">Ningún perfil coincide con los filtros.</p>}
             <section aria-label="Perfiles guardados" className="connections">
               {visibleProfiles.map(profile =>
                 <ConnectionCard key={profile.id} profile={profile} checking={checking.includes(profile.id)}
