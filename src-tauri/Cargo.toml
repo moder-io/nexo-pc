@@ -1,8 +1,8 @@
 [package]
 name = "nexo-pc"
-version = "0.2.1"
+version = "1.0.0"
 edition = "2024"
-description = "Gestiona conexiones SSH y Pi-hole en tu red local"
+description = "Gestiona conexiones SSH, Pi-hole, Samba y WireGuard"
 license = "MIT"
 
 [build-dependencies]

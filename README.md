@@ -6,10 +6,10 @@ Aplicación de escritorio para Fedora y conexiones de red local. Gestiona perfil
 
 ## Instalar y desinstalar
 
-Descarga el RPM para Fedora x86-64 desde la [última versión](https://github.com/moder-io/nexo-pc/releases/latest). Ejecuta `dnf install` desde el directorio de descargas con el nombre del archivo que hayas descargado. Para la versión 0.2.1:
+Descarga el RPM para Fedora x86-64 desde la [última versión](https://github.com/moder-io/nexo-pc/releases/latest). Ejecuta `dnf install` desde el directorio de descargas con el nombre del archivo que hayas descargado. Para la versión 1.0.0:
 
 ```sh
-sudo dnf install ./nexo-pc-0.2.1-1.x86_64.rpm
+sudo dnf install ./nexo-pc-1.0.0-1.x86_64.rpm
 ```
 
 Abre **Nexo PC** desde el menú de aplicaciones de Fedora con tu usuario de escritorio. También puedes ejecutar `nexo-pc` desde una terminal.
