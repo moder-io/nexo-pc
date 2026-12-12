@@ -5,13 +5,15 @@ import { address, api, date, errorText, formatBytes, type Profile, type SmbEntry
 import { Modal } from './dialogs';
 
 const fileNameOrder = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
-type Visit = { path: string[]; filter: string };
+type EntryKind = 'all' | 'files' | 'folders';
+type Visit = { path: string[]; filter: string; kind: EntryKind };
 type SortOrder = 'name' | 'modified' | 'size';
 
 export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: () => void }) {
   const id = profile.id;
   const [location, setLocation] = useState<{ path: string[]; entries: SmbEntry[] }>();
   const [filter, setFilter] = useState('');
+  const [kind, setKind] = useState<EntryKind>('all');
   const [back, setBack] = useState<Visit[]>([]);
   const [forward, setForward] = useState<Visit[]>([]);
   const [sort, setSort] = useState<SortOrder>('name');
@@ -52,7 +54,8 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
   const path = location?.path ?? [];
   const needle = filter.trim().toLocaleLowerCase('es');
   const visible = location?.entries
-    .filter(entry => entry.name.toLocaleLowerCase('es').includes(needle))
+    .filter(entry => (kind === 'all' || entry.directory === (kind === 'folders'))
+      && entry.name.toLocaleLowerCase('es').includes(needle))
     .sort((left, right) => {
       if (left.directory !== right.directory) return left.directory ? -1 : 1;
       const byName = fileNameOrder.compare(left.name, right.name);
@@ -61,12 +64,20 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
       return byName;
     }) ?? [];
 
+  const folders = visible.reduce((count, entry) => count + Number(entry.directory), 0);
+  const bytes = visible.reduce((total, entry) => total + (entry.directory ? 0 : entry.size), 0);
+
+  function clearFilters() {
+    setFilter('');
+    setKind('all');
+  }
+
   function browse(target: string[]) {
     void run(async () => {
       await read(target);
-      setBack([...back.slice(-49), { path, filter }]);
+      setBack([...back.slice(-49), { path, filter, kind }]);
       setForward([]);
-      setFilter('');
+      clearFilters();
     });
   }
 
@@ -79,8 +90,9 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
     void run(async () => {
       await read(target.path);
       setFrom(from.slice(0, -1));
-      setTo([...to, { path, filter }]);
+      setTo([...to, { path, filter, kind }]);
       setFilter(target.filter);
+      setKind(target.kind);
     });
   }
 
@@ -144,6 +156,13 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
         <label>Buscar en esta carpeta
           <input type="search" disabled={busy} value={filter} onChange={event => setFilter(event.target.value)} />
         </label>
+        <label>Tipo
+          <select disabled={busy} value={kind} onChange={event => setKind(event.target.value as EntryKind)}>
+            <option value="all">Todos</option>
+            <option value="folders">Carpetas</option>
+            <option value="files">Archivos</option>
+          </select>
+        </label>
         <label>Ordenar por
           <select value={sort} onChange={event => setSort(event.target.value as SortOrder)}>
             <option value="name">Nombre</option>
@@ -151,6 +170,12 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
             <option value="size">Mayor tamaño</option>
           </select>
         </label>
+        <button className="button" disabled={busy || (!filter && kind === 'all')} onClick={clearFilters}>
+          Limpiar filtros
+        </button>
+      </div>
+      <div className="muted" role="status">
+        Visibles: {visible.length} de {location.entries.length} · Carpetas: {folders} · Archivos: {visible.length - folders} ({formatBytes(bytes)})
       </div>
       {visible.length ? <div className="table-scroll"><table className="smb-table">
         <thead><tr><th scope="col">Nombre</th><th scope="col">Tamaño</th><th scope="col">Modificado</th><th scope="col">Acciones</th></tr></thead>
