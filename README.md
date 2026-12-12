@@ -6,10 +6,10 @@ Aplicación de escritorio para Fedora y conexiones de red local. Gestiona perfil
 
 ## Instalar y desinstalar
 
-Descarga el RPM para Fedora x86-64 desde la [última versión](https://github.com/moder-io/nexo-pc/releases/latest). Ejecuta `dnf install` desde el directorio de descargas con el nombre del archivo que hayas descargado. Para la versión 1.0.0:
+Descarga el RPM para Fedora x86-64 desde la [última versión](https://github.com/moder-io/nexo-pc/releases/latest). Ejecuta `dnf install` desde el directorio de descargas con el nombre del archivo que hayas descargado. Para la versión 1.1.0:
 
 ```sh
-sudo dnf install ./nexo-pc-1.0.0-1.x86_64.rpm
+sudo dnf install ./nexo-pc-1.1.0-1.x86_64.rpm
 ```
 
 Abre **Nexo PC** desde el menú de aplicaciones de Fedora con tu usuario de escritorio. También puedes ejecutar `nexo-pc` desde una terminal.
@@ -27,6 +27,8 @@ DNF conserva los perfiles y el almacén de secretos de tu usuario. Si quieres re
 - En la terminal puedes mantener varias pestañas abiertas. Si termina la sesión, pulsa **Reconectar** para iniciar otra con el mismo perfil en esa pestaña. **Ctrl+Mayús+C** copia la selección y **Ctrl+Mayús+V** pega en la sesión. Usa **Mayús+Tab** para sacar el foco de la terminal hacia los controles.
 - Para **Pi-hole**, introduce el origen del servidor, como `https://pi.hole`, y la contraseña de cuenta o de aplicación. Usa una contraseña de aplicación si tienes 2FA. HTTPS requiere un certificado de confianza para Fedora. Con HTTP, la contraseña viaja sin cifrar, así que úsalo en una red local de confianza. La pantalla muestra métricas y actividad DNS, permite pausar o reanudar el bloqueo de todos los clientes y añadir o eliminar reglas de dominio exacto. Los cambios requieren los permisos correspondientes en Pi-hole.
 - Para **Samba**, guarda el servidor, el nombre del recurso, el usuario y la contraseña. El dominio es opcional y el puerto predeterminado es 445. Puedes navegar por las carpetas, buscar en ellas, ordenar por nombre, fecha de modificación o tamaño, crear carpetas, subir archivos sin sobrescribir los existentes, descargar y copiar enlaces SMB sin credenciales. Quien reciba un enlace necesita acceso al recurso.
+  - Usa **Atrás** y **Adelante** para recuperar la búsqueda y el filtro de cada visita. **Carpeta superior** sube un nivel. El historial conserva hasta 50 visitas mientras mantienes abierto el recurso.
+  - Combina la búsqueda por nombre con **Tipo** para ver solo archivos o carpetas. El resumen suma el tamaño de los archivos visibles sin recorrer subcarpetas. **Limpiar filtros** recupera el listado completo.
 - Para **WireGuard**, guarda la URL HTTPS y el token del servicio Nexo WireGuard de la Raspberry Pi. Puedes consultar el tráfico, buscar clientes, filtrar por estado y pausar o reanudar su tráfico. Si accedes a la Raspberry por el mismo túnel que quieres pausar, abre la aplicación desde la red local para conservar el acceso.
 - El archivo de perfiles se guarda en `${XDG_CONFIG_HOME:-$HOME/.config}/io.moder.nexopc/profiles.json`. Las contraseñas de Pi-hole y Samba y los tokens de WireGuard se guardan mediante Secret Service, por ejemplo, en KWallet o GNOME Keyring con ese servicio habilitado y desbloqueado.
 
