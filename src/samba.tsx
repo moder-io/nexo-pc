@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronRight, Download, File, Folder, FolderPlus, Link, RefreshCw, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Download, File, Folder, FolderPlus, Link, RefreshCw, Upload } from 'lucide-react';
 import { address, api, date, errorText, formatBytes, type Profile, type SmbEntry } from './api';
 import { Modal } from './dialogs';
 
 const fileNameOrder = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+type Visit = { path: string[]; filter: string };
 type SortOrder = 'name' | 'modified' | 'size';
 
 export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: () => void }) {
   const id = profile.id;
   const [location, setLocation] = useState<{ path: string[]; entries: SmbEntry[] }>();
   const [filter, setFilter] = useState('');
+  const [back, setBack] = useState<Visit[]>([]);
+  const [forward, setForward] = useState<Visit[]>([]);
   const [sort, setSort] = useState<SortOrder>('name');
   const [folderDialog, setFolderDialog] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -59,7 +62,26 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
     }) ?? [];
 
   function browse(target: string[]) {
-    void run(async () => { await read(target); setFilter(''); });
+    void run(async () => {
+      await read(target);
+      setBack([...back.slice(-49), { path, filter }]);
+      setForward([]);
+      setFilter('');
+    });
+  }
+
+  function revisit(direction: 'back' | 'forward') {
+    const [from, to, setFrom, setTo] = direction === 'back'
+      ? [back, forward, setBack, setForward] as const
+      : [forward, back, setForward, setBack] as const;
+    const target = from.at(-1);
+    if (!target) return;
+    void run(async () => {
+      await read(target.path);
+      setFrom(from.slice(0, -1));
+      setTo([...to, { path, filter }]);
+      setFilter(target.filter);
+    });
   }
 
   function copy(target: string[]) {
@@ -96,11 +118,19 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
     {busy && !location && <p className="muted" role="status">Abriendo recurso Samba…</p>}
     {location && <section className="panel detail-panel" aria-label="Explorador Samba">
       <div className="file-toolbar">
+        <div className="inline-actions" role="group" aria-label="Navegación de carpetas">
+          <button className="icon-button" disabled={busy || !back.length} onClick={() => revisit('back')}
+            aria-label="Atrás" title="Atrás"><ArrowLeft size={17} /></button>
+          <button className="icon-button" disabled={busy || !forward.length} onClick={() => revisit('forward')}
+            aria-label="Adelante" title="Adelante"><ArrowRight size={17} /></button>
+          <button className="icon-button" disabled={busy || !path.length} onClick={() => browse(path.slice(0, -1))}
+            aria-label="Carpeta superior" title="Carpeta superior"><ArrowUp size={17} /></button>
+        </div>
         <ol className="file-path" aria-label="Ruta de la carpeta">
-          <li><button className="button" disabled={busy} aria-current={path.length === 0 ? 'location' : undefined}
+          <li><button className="button" disabled={busy || !path.length} aria-current={path.length === 0 ? 'location' : undefined}
             onClick={() => browse([])}><Folder size={17} />{profile.connection.type === 'samba' && profile.connection.share}</button></li>
           {path.map((part, index) => <li key={index}><ChevronRight size={15} aria-hidden="true" />
-            <button className="button" disabled={busy} aria-current={index === path.length - 1 ? 'location' : undefined}
+            <button className="button" disabled={busy || index === path.length - 1} aria-current={index === path.length - 1 ? 'location' : undefined}
               onClick={() => browse(path.slice(0, index + 1))}>{part}</button>
           </li>)}
         </ol>
@@ -112,7 +142,7 @@ export function SambaPanel({ profile, onCheck }: { profile: Profile; onCheck: ()
       </div>
       <div className="inline-actions wrap connection-filters">
         <label>Buscar en esta carpeta
-          <input type="search" value={filter} onChange={event => setFilter(event.target.value)} />
+          <input type="search" disabled={busy} value={filter} onChange={event => setFilter(event.target.value)} />
         </label>
         <label>Ordenar por
           <select value={sort} onChange={event => setSort(event.target.value as SortOrder)}>
