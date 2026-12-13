@@ -6,7 +6,7 @@ use reqwest::{
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
-use std::{io::Read, time::Duration};
+use std::io::Read;
 
 pub struct PiHole {
     client: Client,
@@ -148,14 +148,12 @@ struct Processed {
 }
 
 impl PiHole {
-    pub fn connect(origin: String, password: Option<&str>) -> Result<Self> {
-        let client = Client::builder()
-            .connect_timeout(Duration::from_secs(4))
-            .timeout(Duration::from_secs(8))
-            .redirect(reqwest::redirect::Policy::none())
-            .no_proxy()
-            .build()
-            .map_err(|_| "No se pudo iniciar el cliente de Pi-hole.")?;
+    pub fn connect(
+        origin: String,
+        certificate: Option<&str>,
+        password: Option<&str>,
+    ) -> Result<Self> {
+        let client = crate::https::client(&origin, certificate, false)?;
         let mut service = Self {
             client,
             origin,

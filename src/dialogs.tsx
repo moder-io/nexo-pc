@@ -34,6 +34,7 @@ export function ProfileDialog({ profile, initialType, onSave, onCancel }: {
   const samba = existing?.type === 'samba' ? existing : undefined;
   const webConnection = existing?.type === 'pihole' || existing?.type === 'wireguard' ? existing : undefined;
   const [type, setType] = useState(initialType);
+  const [certificate, setCertificate] = useState(webConnection?.certificate ?? '');
   const [secret, setSecret] = useState('');
   const [clear, setClear] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,7 +53,7 @@ export function ProfileDialog({ profile, initialType, onSave, onCancel }: {
     } else if (type === 'samba') {
       connection = { type, host: field('host'), user: field('user'), domain: field('domain'), port: port ? Number(port) : 445, share: field('share') };
     } else {
-      connection = { type, origin };
+      connection = { type, origin, certificate: certificate.trim() || undefined };
     }
     setError('');
     setBusy(true);
@@ -74,7 +75,7 @@ export function ProfileDialog({ profile, initialType, onSave, onCancel }: {
       <fieldset disabled={busy}>
         <label>Nombre del perfil<input name="name" required maxLength={80} defaultValue={profile?.name} placeholder="Servidor de casa" autoFocus /></label>
         {!profile && <label>Tipo de conexión
-          <select value={type} onChange={event => { setType(event.target.value as Service); setSecret(''); setClear(false); }}>
+          <select value={type} onChange={event => { setType(event.target.value as Service); setSecret(''); setClear(false); setCertificate(''); setError(''); }}>
             <option value="ssh">SSH</option><option value="pihole">Pi-hole v6</option>
             <option value="samba">Samba</option><option value="wireguard">WireGuard</option>
           </select>
@@ -102,6 +103,37 @@ export function ProfileDialog({ profile, initialType, onSave, onCancel }: {
             <input name="origin" type="url" required defaultValue={webConnection?.origin}
               placeholder={type === 'pihole' ? 'https://pi.hole' : 'https://raspberry.local'} spellCheck={false} />
           </label>
+          <details open={!!webConnection?.certificate} className="certificate">
+            <summary>Certificado HTTPS propio {certificate ? '· Añadido' : '· Opcional'}</summary>
+            <p className="muted hint">Carga o pega el certificado público de tu CA o del servidor autofirmado. Solo se usará en este perfil. No incluyas la clave privada.</p>
+            <input type="file" aria-label="Cargar certificado PEM" accept=".pem,.crt,.cer" onChange={async event => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (!file) return;
+              setError('');
+              if (file.size > 65536) return setError('El certificado supera los 64 KiB.');
+              setBusy(true);
+              try {
+                const pem = (await file.text()).trim();
+                if (!pem.startsWith('-----BEGIN CERTIFICATE-----') || pem.includes('PRIVATE KEY')) {
+                  setError('Selecciona un certificado público PEM sin clave privada.');
+                } else {
+                  setCertificate(pem);
+                }
+              } catch {
+                setError('No se pudo leer el certificado.');
+              } finally {
+                setBusy(false);
+              }
+            }} />
+            <textarea aria-label="Certificado público PEM" rows={3} spellCheck={false}
+              placeholder="-----BEGIN CERTIFICATE-----" value={certificate}
+              onChange={event => setCertificate(event.target.value)} />
+            {certificate && <button type="button" className="button" onClick={() => {
+              setCertificate('');
+              setError('');
+            }}>Quitar certificado</button>}
+          </details>
         </>}
         </Fragment>
         {type !== 'ssh' && <>
@@ -117,7 +149,7 @@ export function ProfileDialog({ profile, initialType, onSave, onCancel }: {
             ? 'Si usas 2FA, introduce una contraseña de aplicación. Usa HTTP solo en una red de confianza.'
             : type === 'wireguard' ? 'Usa el token del servicio Nexo WireGuard y un certificado HTTPS de confianza.'
             : 'Samba usa SMB 2 o 3. Introduce el usuario configurado en el recurso compartido.'}
-            {profile && ' Si cambias la conexión, vuelve a introducir la credencial.'}
+            {profile && ' Si cambias la conexión o su certificado, vuelve a introducir la credencial.'}
           </p>
         </>}
       </fieldset>

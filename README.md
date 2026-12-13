@@ -6,10 +6,10 @@ Aplicación de escritorio para Fedora y conexiones de red local. Gestiona perfil
 
 ## Instalar y desinstalar
 
-Descarga el RPM para Fedora x86-64 desde la [última versión](https://github.com/moder-io/nexo-pc/releases/latest). Ejecuta `dnf install` desde el directorio de descargas con el nombre del archivo que hayas descargado. Para la versión 1.1.0:
+Descarga el RPM para Fedora x86-64 desde la [última versión](https://github.com/moder-io/nexo-pc/releases/latest). Ejecuta `dnf install` desde el directorio de descargas con el nombre del archivo que hayas descargado. Para la versión 1.2.0:
 
 ```sh
-sudo dnf install ./nexo-pc-1.1.0-1.x86_64.rpm
+sudo dnf install ./nexo-pc-1.2.0-1.x86_64.rpm
 ```
 
 Abre **Nexo PC** desde el menú de aplicaciones de Fedora con tu usuario de escritorio. También puedes ejecutar `nexo-pc` desde una terminal.
@@ -25,12 +25,18 @@ DNF conserva los perfiles y el almacén de secretos de tu usuario. Si quieres re
 - En **Inicio** puedes guardar, editar, eliminar, comprobar y abrir tus perfiles. Busca por nombre o dirección y filtra por servicio y por el resultado de la última comprobación. Usa **Limpiar filtros** para recuperar la lista completa. Marca los perfiles con la estrella para verlos primero o activa **Solo favoritos**. Los favoritos se guardan en la aplicación de este equipo. Pulsa **Ctrl+N** para crear un perfil desde la interfaz. **Exportar** guarda un JSON con los perfiles y sus últimas comprobaciones, sin las contraseñas ni sus identificadores en el almacén.
 - Para **SSH**, introduce un alias de `~/.ssh/config`, un nombre de servidor o una IP. Deja en blanco el usuario y el puerto para que OpenSSH resuelva sus valores habituales. OpenSSH usa `known_hosts`, las claves y el `ssh-agent` disponible en la sesión de escritorio. Si pide confirmar una clave por primera vez, compara su huella con la del servidor por un canal de confianza. **Comprobar** verifica identidad y autenticación mediante claves o agente, sin interacción. Usa **Abrir SSH** para autenticarte con contraseña, introducir una frase de paso o responder a las preguntas de OpenSSH.
 - En la terminal puedes mantener varias pestañas abiertas. Si termina la sesión, pulsa **Reconectar** para iniciar otra con el mismo perfil en esa pestaña. **Ctrl+Mayús+C** copia la selección y **Ctrl+Mayús+V** pega en la sesión. Usa **Mayús+Tab** para sacar el foco de la terminal hacia los controles.
-- Para **Pi-hole**, introduce el origen del servidor, como `https://pi.hole`, y la contraseña de cuenta o de aplicación. Usa una contraseña de aplicación si tienes 2FA. HTTPS requiere un certificado de confianza para Fedora. Con HTTP, la contraseña viaja sin cifrar, así que úsalo en una red local de confianza. La pantalla muestra métricas y actividad DNS, permite pausar o reanudar el bloqueo de todos los clientes y añadir o eliminar reglas de dominio exacto. Los cambios requieren los permisos correspondientes en Pi-hole.
+- Para **Pi-hole**, introduce el origen del servidor, como `https://pi.hole`, y la contraseña de cuenta o de aplicación. Usa una contraseña de aplicación si tienes 2FA. Con HTTP, la contraseña viaja sin cifrar, así que úsalo en una red local de confianza. La pantalla muestra métricas y actividad DNS, permite pausar o reanudar el bloqueo de todos los clientes y añadir o eliminar reglas de dominio exacto. Los cambios requieren los permisos correspondientes en Pi-hole.
 - Para **Samba**, guarda el servidor, el nombre del recurso, el usuario y la contraseña. El dominio es opcional y el puerto predeterminado es 445. Puedes navegar por las carpetas, buscar en ellas, ordenar por nombre, fecha de modificación o tamaño, crear carpetas, subir archivos sin sobrescribir los existentes, descargar y copiar enlaces SMB sin credenciales. Quien reciba un enlace necesita acceso al recurso.
   - Usa **Atrás** y **Adelante** para recuperar la búsqueda y el filtro de cada visita. **Carpeta superior** sube un nivel. El historial conserva hasta 50 visitas mientras mantienes abierto el recurso.
   - Combina la búsqueda por nombre con **Tipo** para ver solo archivos o carpetas. El resumen suma el tamaño de los archivos visibles sin recorrer subcarpetas. **Limpiar filtros** recupera el listado completo.
 - Para **WireGuard**, guarda la URL HTTPS y el token del servicio Nexo WireGuard de la Raspberry Pi. Puedes consultar el tráfico, buscar clientes, filtrar por estado y pausar o reanudar su tráfico. Si accedes a la Raspberry por el mismo túnel que quieres pausar, abre la aplicación desde la red local para conservar el acceso.
 - El archivo de perfiles se guarda en `${XDG_CONFIG_HOME:-$HOME/.config}/io.moder.nexopc/profiles.json`. Las contraseñas de Pi-hole y Samba y los tokens de WireGuard se guardan mediante Secret Service, por ejemplo, en KWallet o GNOME Keyring con ese servicio habilitado y desbloqueado.
+
+## Certificado HTTPS propio
+
+Al crear o editar un perfil de Pi-hole o WireGuard, abre **Certificado HTTPS propio**. Carga un archivo o pega un único certificado público en formato PEM (hasta 64 KiB). Usa la CA privada que firma el servidor o el certificado del propio servidor si es autofirmado. Verifica su procedencia y evita incluir la clave privada.
+
+Usa una URL HTTPS cuyo nombre o IP figure en el certificado del servidor. Vuelve a introducir la contraseña o el token al cambiar o quitar el certificado, guarda y pulsa **Comprobar**. El certificado se copia al perfil y se incluye en el JSON exportado. Se añade a la confianza de Fedora solo para ese perfil. Para sustituirlo, carga el nuevo PEM. **Quitar certificado** restaura la confianza habitual.
 
 ## Preparar el servicio WireGuard
 
@@ -47,7 +53,7 @@ sudo install -m 0644 raspberry/nexo-wireguard.service /etc/systemd/system/nexo-w
 sudo systemctl enable --now nexo-wireguard.service
 ```
 
-La unidad usa `wg0` y escucha en `127.0.0.1:4877`. Si tu interfaz tiene otro nombre, ajusta `ExecStart` en la unidad y recarga systemd. Desde el proxy HTTPS de la Raspberry, dirige el origen de la API a `http://127.0.0.1:4877` con un certificado de confianza para Fedora. Introduce en Nexo PC ese origen y el token de `/etc/nexo-wireguard/token`.
+La unidad usa `wg0` y escucha en `127.0.0.1:4877`. Si tu interfaz tiene otro nombre, ajusta `ExecStart` en la unidad y recarga systemd. Desde el proxy HTTPS de la Raspberry, dirige el origen de la API a `http://127.0.0.1:4877` con un certificado de confianza para Fedora o para el perfil. Introduce en Nexo PC ese origen y el token de `/etc/nexo-wireguard/token`.
 
 ## Arquitectura
 

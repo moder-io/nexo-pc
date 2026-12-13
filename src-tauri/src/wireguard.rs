@@ -6,7 +6,7 @@ use reqwest::{
     header::{ACCEPT, AUTHORIZATION, HeaderValue},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::{io::Read, time::Duration};
+use std::io::Read;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -43,27 +43,24 @@ struct WireGuard {
 impl WireGuard {
     fn load(store: &Store, id: Uuid) -> Result<Self> {
         let (connection, token) = store.credentials(id)?;
-        let Connection::Wireguard { origin } = connection else {
+        let Connection::Wireguard {
+            origin,
+            certificate,
+        } = connection
+        else {
             return Err("El perfil no es de WireGuard.".into());
         };
         let token = token
             .filter(|token| valid_token(token))
             .ok_or("Indica el token del servicio WireGuard.")?;
-        Self::connect(origin, &token)
+        Self::connect(origin, certificate.as_deref(), &token)
     }
 
-    fn connect(origin: String, token: &str) -> Result<Self> {
+    fn connect(origin: String, certificate: Option<&str>, token: &str) -> Result<Self> {
         if !origin.starts_with("https://") {
             return Err("El servicio WireGuard requiere HTTPS.".into());
         }
-        let client = Client::builder()
-            .connect_timeout(Duration::from_secs(4))
-            .timeout(Duration::from_secs(8))
-            .redirect(reqwest::redirect::Policy::none())
-            .no_proxy()
-            .https_only(true)
-            .build()
-            .map_err(|_| "No se pudo iniciar el cliente WireGuard.")?;
+        let client = crate::https::client(&origin, certificate, true)?;
         let bearer = Zeroizing::new(format!("Bearer {token}"));
         let mut authorization =
             HeaderValue::from_str(&bearer).map_err(|_| "El token de WireGuard no es válido.")?;

@@ -24,9 +24,13 @@ pub enum Connection {
     },
     Pihole {
         origin: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        certificate: Option<String>,
     },
     Wireguard {
         origin: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        certificate: Option<String>,
     },
     Samba {
         host: String,
@@ -60,12 +64,26 @@ impl Connection {
                 }
                 Ok(Self::Ssh { host, user, port })
             }
-            Self::Pihole { origin } => Ok(Self::Pihole {
-                origin: validate_origin(&origin, false)?,
-            }),
-            Self::Wireguard { origin } => Ok(Self::Wireguard {
-                origin: validate_origin(&origin, true)?,
-            }),
+            Self::Pihole {
+                origin,
+                certificate,
+            } => {
+                let origin = validate_origin(&origin, false)?;
+                Ok(Self::Pihole {
+                    certificate: crate::https::validate(&origin, certificate)?,
+                    origin,
+                })
+            }
+            Self::Wireguard {
+                origin,
+                certificate,
+            } => {
+                let origin = validate_origin(&origin, true)?;
+                Ok(Self::Wireguard {
+                    certificate: crate::https::validate(&origin, certificate)?,
+                    origin,
+                })
+            }
             Self::Samba {
                 host,
                 port,
@@ -368,6 +386,15 @@ impl Store {
                 Some(key)
             }
             (PasswordChange::Keep, Some(_)) if same_target => old_key,
+            (PasswordChange::Keep, Some(_))
+                if old_key.is_some()
+                    && matches!(
+                        connection,
+                        Connection::Pihole { .. } | Connection::Wireguard { .. }
+                    ) =>
+            {
+                return Err("Al cambiar la URL o el certificado, vuelve a introducir la contraseña o el token.".into());
+            }
             _ => None,
         };
         if key.is_none() && matches!(connection, Connection::Wireguard { .. }) {
@@ -553,6 +580,14 @@ mod tests {
 
     #[test]
     fn validates_local_connection_inputs() {
+        for service in ["pihole", "wireguard"] {
+            let old = serde_json::json!({"type": service, "origin": "https://server.test"});
+            let connection: Connection = serde_json::from_value(old.clone()).unwrap();
+            assert_eq!(
+                serde_json::to_value(connection.validated().unwrap()).unwrap(),
+                old
+            );
+        }
         for host in ["-F", "host usuario", "uno;dos", "ho\nst"] {
             assert!(ssh_input(None, host).connection.validated().is_err());
         }
@@ -564,7 +599,8 @@ mod tests {
         ] {
             assert!(
                 Connection::Pihole {
-                    origin: origin.to_owned()
+                    origin: origin.to_owned(),
+                    certificate: None,
                 }
                 .validated()
                 .is_err()
@@ -582,6 +618,7 @@ mod tests {
             name: "DNS".to_owned(),
             connection: Connection::Pihole {
                 origin: "http://127.0.0.1:8080".to_owned(),
+                certificate: None,
             },
             password,
         };
@@ -592,6 +629,11 @@ mod tests {
             .unwrap();
         let row_key = store.lock().unwrap().profiles[0].credential.unwrap();
         let reopened = Store::open(path.clone());
+        let mut changed = input(Some(profile.id), PasswordChange::Keep);
+        if let Connection::Pihole { origin, .. } = &mut changed.connection {
+            *origin = "https://server.test".into();
+        }
+        assert!(reopened.save(changed).is_err());
         assert_eq!(
             reopened
                 .credentials(profile.id)

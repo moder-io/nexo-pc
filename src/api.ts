@@ -1,9 +1,9 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 
 export type SshConnection = { type: 'ssh'; host: string; user: string | null; port: number | null };
-export type PiHoleConnection = { type: 'pihole'; origin: string };
+export type PiHoleConnection = { type: 'pihole'; origin: string; certificate?: string };
 export type SambaConnection = { type: 'samba'; host: string; port: number; share: string; user: string; domain: string };
-export type WireGuardConnection = { type: 'wireguard'; origin: string };
+export type WireGuardConnection = { type: 'wireguard'; origin: string; certificate?: string };
 export type Connection = SshConnection | PiHoleConnection | SambaConnection | WireGuardConnection;
 export type Service = Connection['type'];
 export type Profile = {

@@ -19,8 +19,8 @@ fn validates_exact_domains() {
 #[ignore = "requiere el servicio simulado de tests/pihole_mock.py"]
 fn smoke_pihole_v6() {
     let origin = std::env::var("NEXO_TEST_PIHOLE").unwrap();
-    assert!(PiHole::connect(origin.clone(), Some("incorrecta")).is_err());
-    let service = PiHole::connect(origin, Some("clave-simulada")).unwrap();
+    assert!(PiHole::connect(origin.clone(), None, Some("incorrecta")).is_err());
+    let service = PiHole::connect(origin, None, Some("clave-simulada")).unwrap();
     let snapshot = service.snapshot().unwrap();
     assert_eq!(
         (snapshot.total, snapshot.blocked, snapshot.gravity),

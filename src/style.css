@@ -88,7 +88,7 @@ nav button[aria-current] { color: var(--accent); border-color: #3e4c32; backgrou
 .storage-error { margin-bottom: .9rem; }
 .storage-error .notice { margin-bottom: 0; min-width: 0; }
 
-input, select { width: 100%; min-width: 0; border: 1px solid #586250; border-radius: .47rem; background: #141a14; color: var(--ink); padding: .57rem .65rem; min-height: 2.6rem; }
+input, select, .certificate textarea { width: 100%; min-width: 0; border: 1px solid #586250; border-radius: .47rem; background: #141a14; color: var(--ink); padding: .57rem .65rem; min-height: 2.6rem; }
 select { padding-right: 1.35rem; width: auto; max-width: 100%; }
 input::placeholder { color: #8d9788; }
 label { display: block; font-size: .91rem; font-weight: 670; }
@@ -181,3 +181,7 @@ button.file-name { border: 0; background: none; color: var(--accent); padding: .
   nav button { font-size: .86rem; gap: .22rem; padding-inline: .25rem; }
   .smb-table { min-width: 440px; }
 }
+
+.certificate summary { cursor: pointer; color: var(--accent); }
+.certificate > :not(summary) { margin-top: .5rem; }
+.certificate textarea { display: block; resize: vertical; font: .85rem monospace; }

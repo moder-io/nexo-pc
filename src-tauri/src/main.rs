@@ -1,3 +1,4 @@
+mod https;
 mod pihole;
 mod profiles;
 mod samba;
@@ -70,10 +71,18 @@ async fn profiles_export(app: tauri::AppHandle, store: State<'_, Profiles>) -> R
 
 fn read_pihole(store: &Store, id: Uuid) -> Result<PiHole> {
     let (connection, password) = store.credentials(id)?;
-    let Connection::Pihole { origin } = connection else {
+    let Connection::Pihole {
+        origin,
+        certificate,
+    } = connection
+    else {
         return Err("El perfil no es de Pi-hole.".into());
     };
-    PiHole::connect(origin, password.as_ref().map(|value| value.as_str()))
+    PiHole::connect(
+        origin,
+        certificate.as_deref(),
+        password.as_ref().map(|value| value.as_str()),
+    )
 }
 
 fn check_pihole(store: &Store, id: Uuid, revision: Uuid) -> Result<Snapshot> {
