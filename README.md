@@ -86,6 +86,8 @@ El RPM se genera en `src-tauri/target/release/bundle/rpm/`. Revisa las [dependen
 
 ## Comprobar el proyecto
 
+Con las dependencias instaladas, `make check` reúne en GNU Make la compilación web, el formato de Rust, Clippy y las pruebas de Rust y Python.
+
 El flujo [CI](https://github.com/moder-io/nexo-pc/actions/workflows/ci.yml) ejecuta estas comprobaciones en Linux. El empaquetado RPM se realiza por separado en Fedora.
 
 ```sh
