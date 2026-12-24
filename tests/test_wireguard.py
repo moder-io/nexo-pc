@@ -63,3 +63,25 @@ class WireGuardTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 409)
         self.assertEqual(self.wireguard.read_state(), {PEER: [NETWORK]})
         self.assertEqual(self.networks[OTHER], [NETWORK])
+
+    def test_invalid_state_is_preserved_without_changing_peers(self):
+        for raw in ('null', '[]', '{"bad": ["10.0.0.1/32"]}', '{"%s": []}' % PEER,
+                    '{"%s": [123]}' % PEER,
+                    '{"%s": ["not-a-network"]}' % PEER):
+            with self.subTest(raw=raw):
+                self.state.write_text(raw)
+                for operation in (self.wireguard.status, lambda: self.wireguard.change(PEER, True)):
+                    with self.assertRaises(ApiError) as error:
+                        operation()
+                    self.assertEqual(error.exception.code, 503)
+                self.assertEqual(self.state.read_text(), raw)
+                self.assertEqual(self.networks, {PEER: [NETWORK]})
+
+    def test_resume_detects_equivalent_ipv6_network(self):
+        self.networks[PEER] = ["2001:db8::/64"]
+        self.wireguard.change(PEER, True)
+        self.networks[OTHER] = ["2001:0db8:0:0::/64"]
+        with self.assertRaises(ApiError) as error:
+            self.wireguard.change(PEER, False)
+        self.assertEqual(error.exception.code, 409)
+        self.assertEqual(self.networks[PEER], [])

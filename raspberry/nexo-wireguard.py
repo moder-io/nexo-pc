@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 MAX_BODY = 2048
+PUBLIC_KEY = re.compile(r"[A-Za-z0-9+/]{43}=")
 
 
 class ApiError(Exception):
@@ -39,7 +40,17 @@ class WireGuard:
 
     def read_state(self):
         try:
-            return json.loads(self.state_file.read_text(encoding="utf-8"))
+            state = json.loads(self.state_file.read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                raise ValueError()
+            for key, networks in state.items():
+                if not PUBLIC_KEY.fullmatch(key) or not isinstance(networks, list) or not networks:
+                    raise ValueError()
+                for index, network in enumerate(networks):
+                    if not isinstance(network, str):
+                        raise ValueError()
+                    networks[index] = str(ipaddress.ip_network(network))
+            return state
         except FileNotFoundError:
             return {}
         except (OSError, ValueError):
@@ -100,7 +111,7 @@ class WireGuard:
             }
 
     def change(self, key, pause):
-        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9+/]{43}=", key):
+        if not isinstance(key, str) or not PUBLIC_KEY.fullmatch(key):
             raise ApiError(400, "Clave pública incorrecta.")
         with self.lock:
             networks = self.allowed_networks()
@@ -121,7 +132,6 @@ class WireGuard:
                 previous = saved.get(key)
                 if not previous:
                     raise ApiError(409, "No hay redes guardadas para restaurar.")
-                previous = [str(ipaddress.ip_network(ip, strict=False)) for ip in previous]
                 taken = {ip for peer, ips in networks.items() if peer != key for ip in ips}
                 if taken.intersection(previous):
                     raise ApiError(409, "Otra clave tiene una de las redes que se iban a restaurar.")

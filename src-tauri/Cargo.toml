@@ -1,6 +1,6 @@
 [package]
 name = "nexo-pc"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2024"
 description = "Gestiona conexiones SSH, Pi-hole, Samba y WireGuard"
 license = "MIT"
