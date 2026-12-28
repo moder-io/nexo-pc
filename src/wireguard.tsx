@@ -1,3 +1,4 @@
+import { isRecentHandshake } from './handshake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Network, RefreshCw } from 'lucide-react';
 import { address, api, date, errorText, formatBytes, number, type Peer, type Profile, type WireGuardSnapshot } from './api';
@@ -19,7 +20,7 @@ export function WireGuardPanel({ profile, onCheck }: { profile: Profile; onCheck
 
   const refresh = useCallback(async () => {
     try {
-      setReading({ data: await api.wireGuard(id), seconds: Date.now() / 1000 });
+      setReading({ data: await api.wireGuard(id), seconds: Math.floor(Date.now() / 1000) });
     } finally {
       onCheck();
     }
@@ -45,8 +46,7 @@ export function WireGuardPanel({ profile, onCheck }: { profile: Profile; onCheck
   useEffect(() => { void update(); }, [update]);
 
   const peers = reading?.data.peers ?? [];
-  const recent = (peer: Peer) => !peer.paused && peer.lastHandshake > 0 && !!reading
-    && peer.lastHandshake >= reading.seconds - 180;
+  const recent = (peer: Peer) => !peer.paused && !!reading && isRecentHandshake(peer.lastHandshake, reading.seconds);
   const needle = query.trim().toLocaleLowerCase('es');
   const matches = peers.filter(peer => (filter === 'all' || (filter === 'paused' ? peer.paused : recent(peer))) &&
     (!needle || [peer.publicKey, peer.endpoint ?? '', ...peer.allowedIps].some(field => field.toLocaleLowerCase('es').includes(needle))));
