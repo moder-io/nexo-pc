@@ -3,6 +3,7 @@ check: check-web
 	$(MAKE) check-native
 
 check-web:
+	node --experimental-strip-types --test tests/handshake.test.mjs
 	npm run build
 
 check-native:

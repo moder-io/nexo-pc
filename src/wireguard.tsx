@@ -1,4 +1,4 @@
-import { isRecentHandshake } from './handshake';
+import { handshakeLabel, isRecentHandshake } from './handshake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Network, RefreshCw } from 'lucide-react';
 import { address, api, date, errorText, formatBytes, number, type Peer, type Profile, type WireGuardSnapshot } from './api';
@@ -94,7 +94,7 @@ export function WireGuardPanel({ profile, onCheck }: { profile: Profile; onCheck
             <div className="peer-meta muted">
               {peer.paused && <span>Pausado</span>}
               {recent(peer) && <span>Contacto reciente</span>}
-              <span>{peer.lastHandshake > 0 ? 'Último contacto ' + date.format(peer.lastHandshake * 1000) : 'Sin contacto registrado'}</span>
+              <span>{handshakeLabel(peer.lastHandshake, date)}</span>
               {peer.endpoint && <span>Endpoint {peer.endpoint}</span>}
               {!!peer.keepaliveSeconds && <span>Keepalive {peer.keepaliveSeconds} s</span>}
               <span>Recibido {formatBytes(peer.receivedBytes)}</span>

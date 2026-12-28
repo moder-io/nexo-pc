@@ -38,7 +38,7 @@ jobs:
       - name: Install web dependencies
         run: npm ci
       - name: Type-check and build web assets
-        run: npm run build
+        run: make check-web
       - name: Verify the Rust code
         working-directory: src-tauri
         run: |
